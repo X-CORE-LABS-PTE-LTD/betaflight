@@ -305,6 +305,38 @@
 
 #endif // USE_PITOT
 
+// SPI RX: only MCUs with existing on-board SPI receiver boards opt in via
+// ENABLE_RX_SPI in target.h. New boards must use a UART receiver, so new
+// platforms should not enable it. Board configs and cloud builds still select
+// SPI RX explicitly with USE_RX_SPI / USE_RX_CC2500 / USE_RX_EXPRESSLRS.
+#if !defined(ENABLE_RX_SPI)
+#if defined(USE_RX_SPI) || defined(USE_RX_CC2500) || defined(USE_RX_EXPRESSLRS)
+#define ENABLE_RX_SPI 1
+#else
+#define ENABLE_RX_SPI 0
+#endif
+#endif
+
+// No board uses the SX127x (900 MHz ExpressLRS) SPI receiver, so it is left out
+// of generic builds unless a target opts in via ENABLE_RX_SX127X in target.h.
+#if !defined(ENABLE_RX_SX127X)
+#if defined(USE_RX_SX127X)
+#define ENABLE_RX_SX127X 1
+#else
+#define ENABLE_RX_SX127X 0
+#endif
+#endif
+
+#if ENABLE_RX_SPI && !defined(CLOUD_BUILD) && !defined(USE_CONFIG) && !defined(HOSTED_BUILD) && !defined(USE_RX_SPI)
+#define USE_RX_SPI
+#define USE_RX_CC2500
+#define USE_RX_EXPRESSLRS
+#define USE_RX_SX1280
+#if ENABLE_RX_SX127X
+#define USE_RX_SX127X
+#endif
+#endif
+
 #if defined(USE_RX_CC2500)
 
 #if !defined(USE_RX_SPI)
@@ -692,11 +724,6 @@
 #define USE_WS2811_SINGLE_COLOUR
 #endif
 
-#if !defined(ENABLE_SIMULATOR)
-#define ENABLE_SIMULATOR 0
-#endif
-
-#if ENABLE_SIMULATOR
 #if !defined(ENABLE_SIMULATOR_MULTITHREAD)
 #define ENABLE_SIMULATOR_MULTITHREAD 0
 #endif
@@ -705,28 +732,6 @@
 #endif
 #if !defined(ENABLE_SIMULATOR_GYROPID_SYNC)
 #define ENABLE_SIMULATOR_GYROPID_SYNC 0
-#endif
-#else
-#if defined(ENABLE_SIMULATOR_MULTITHREAD)
-#warning ENABLE_SIMULATOR_MULTITHREAD defined without ENABLE_SIMULATOR
-#else
-#define ENABLE_SIMULATOR_MULTITHREAD 0
-#endif
-#if defined(ENABLE_SIMULATOR_IMU_SYNC)
-#warning ENABLE_SIMULATOR_IMU_SYNC defined without ENABLE_SIMULATOR
-#else
-#define ENABLE_SIMULATOR_IMU_SYNC 0
-#endif
-#if defined(ENABLE_SIMULATOR_GYROPID_SYNC)
-#warning ENABLE_SIMULATOR_GYROPID_SYNC defined without ENABLE_SIMULATOR
-#else
-#define ENABLE_SIMULATOR_GYROPID_SYNC 0
-#endif
-#endif
-
-#if ENABLE_SIMULATOR || defined(UNIT_TEST)
-// This feature uses 'arm_math.h', which does not exist for x86.
-#undef USE_DYN_NOTCH_FILTER
 #endif
 
 #ifndef USE_CMS
@@ -1023,12 +1028,36 @@ extern struct linker_symbol __fontdata_end;
 #endif
 #endif
 
+#if !defined(ENABLE_TELEMETRY_MAVLINK_PARAM)
+#if defined(USE_TELEMETRY_MAVLINK)
+#define ENABLE_TELEMETRY_MAVLINK_PARAM 1
+#else
+#define ENABLE_TELEMETRY_MAVLINK_PARAM 0
+#endif
+#endif
+
 // Remote arming over MAVLink is opt-in at compile time for safety. The disarm
 // path is always compiled in when commands are enabled; only the arm path is
 // gated. When enabled, arming still routes through tryArm() and honours every
 // arming-disable flag — there is no bypass.
 #if !defined(ENABLE_REMOTE_ARM)
 #define ENABLE_REMOTE_ARM 0
+#endif
+
+#if !defined(ENABLE_MSP_ARMING_DISABLE)
+#define ENABLE_MSP_ARMING_DISABLE 1
+#elif !ENABLE_MSP_ARMING_DISABLE && !defined(HOSTED_BUILD)
+#error "ENABLE_MSP_ARMING_DISABLE 0 needs a hosted build"
+#endif
+
+// GCS-loss failsafe over MAVLink is opt-in at compile time.
+#if !defined(ENABLE_MAVLINK_GCS_FAILSAFE) || !defined(USE_TELEMETRY_MAVLINK)
+#undef ENABLE_MAVLINK_GCS_FAILSAFE
+#define ENABLE_MAVLINK_GCS_FAILSAFE 0
+#endif
+
+#if defined(USE_MAVLINK_GCS_CONTROL) && !(defined(USE_SERIALRX_MAVLINK) && defined(USE_TELEMETRY_MAVLINK) && ENABLE_FLIGHT_PLAN)
+#error "USE_MAVLINK_GCS_CONTROL needs MAVLink serial RX, MAVLink telemetry and the flight plan, which this target removes"
 #endif
 
 #if !defined(ENABLE_RX_UDP)
